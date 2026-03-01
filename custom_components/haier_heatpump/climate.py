@@ -101,6 +101,7 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
             model="Heat Pump",
         )
         self._curve_target: float | None = None
+        self._manual_temp: float | None = None
         self._last_sent_temp: float | None = None
         self._unsub_demand: Any = None
         self._unsub_outdoor: Any = None
@@ -149,11 +150,23 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
     async def _on_curve_toggled(self, enabled: bool) -> None:
         """Called by the curve switch immediately after toggling."""
         if enabled:
+            # Snapshot current pump temp as restore point before curve takes over
+            if self._manual_temp is None and self.coordinator.data is not None:
+                ch_temp = self.coordinator.data.get(DATA_CH_TEMP)
+                if ch_temp is not None:
+                    try:
+                        self._manual_temp = float(ch_temp)
+                    except (TypeError, ValueError):
+                        pass
             self._last_curve_change_time = 0  # bypass rate limit for immediate apply
             await self._async_update_curve_target()
         else:
             self._curve_target = None
-            self.async_write_ha_state()
+            if self._manual_temp is not None:
+                self._last_sent_temp = None  # force send even if same as last curve temp
+                await self._async_send_ch_temp(self._manual_temp)
+            else:
+                self.async_write_ha_state()
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -289,6 +302,7 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
             return
 
         temp = clamp_ch_temp(float(temp))
+        self._manual_temp = temp
         await self._async_send_ch_temp(temp)
 
     async def _async_send_ch_temp(self, temp: float) -> None:
@@ -325,51 +339,48 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
             "setpoint": config.get(CONF_CURVE_SETPOINT, DEFAULT_CURVE_SETPOINT),
         }
         if CONF_CURVE_POINTS in config:
-             # Handle string parsing inside climate.py to be safe? 
-             # No, I fixed it in heating_curve.py.
-             curve_params["points"] = config[CONF_CURVE_POINTS]
+            curve_params["points"] = config[CONF_CURVE_POINTS]
 
         new_target = calculate_target_temp(outdoor_temp, curve_type, curve_params)
-        
-        # If curve is disabled, just update HA state for display/attributes if needed?
-        # But earlier I said: "Curve calculation still happens for display/debug".
-        # Let's keep that manually but separate.
-        
-        if not self.hass.data[DOMAIN][self._entry.entry_id].get(DATA_CURVE_ENABLED, True):
+
+        # Always update the sensor regardless of mode or demand
+        if self.coordinator.data is not None:
+            self.coordinator.data[DATA_CURVE_TARGET] = new_target
+            self.coordinator.async_update_listeners()
+
+        curve_enabled = self.hass.data[DOMAIN][self._entry.entry_id].get(
+            DATA_CURVE_ENABLED, True
+        )
+        if not curve_enabled:
             self._curve_target = None
-            if self.coordinator.data is not None:
-                self.coordinator.data[DATA_CURVE_TARGET] = new_target
             self.async_write_ha_state()
             return
 
-        # Demand check
-        if self._is_demand_on() and not (
+        # Always show curve target in climate entity
+        self._curve_target = new_target
+
+        # Send to pump only when demand is on and rate limit allows
+        antifreeze_active = bool(
             self.coordinator.data
             and self.coordinator.data.get(DATA_ANTIFREEZE_ACTIVE)
-        ):
-             # Check if value changed
-             if self._curve_target is None or new_target != self._curve_target:
-                 # Check rate limit
-                 curr_time = time.monotonic()
-                 # Allow immediate update if first run (0)
-                 if self._last_curve_change_time == 0 or (curr_time - self._last_curve_change_time) >= 1200:
-                     _LOGGER.info("Updating heating curve target: %.1f -> %.1f", self._curve_target if self._curve_target else 0, new_target)
-                     self._curve_target = new_target
-                     await self._async_send_ch_temp(new_target)
-                     self._last_curve_change_time = curr_time
-                 else:
-                     _LOGGER.debug("Rate limiting curve update: calculated %.1f", new_target)
-                     # Do NOT update self._curve_target so we know we are out of sync/pending?
-                     # Or do we? If we don't update it, the next check will see it as "changed" and try again.
-                     # Yes.
-             else:
-                 # Value is same, ensure it's sent? _async_send_ch_temp handles dupes.
-                 # But we also want to ensure _curve_target is set.
-                 self._curve_target = new_target # Consistent
-        
-        if self.coordinator.data is not None and self._curve_target is not None:
-            self.coordinator.data[DATA_CURVE_TARGET] = self._curve_target
-        self.async_write_ha_state()
+        )
+        if self._is_demand_on() and not antifreeze_active:
+            curr_time = time.monotonic()
+            if (
+                self._last_curve_change_time == 0
+                or (curr_time - self._last_curve_change_time) >= 1200
+            ):
+                _LOGGER.info(
+                    "Updating heating curve target to %.1f°C (outdoor=%.1f°C)",
+                    new_target, outdoor_temp,
+                )
+                await self._async_send_ch_temp(new_target)
+                self._last_curve_change_time = curr_time
+            else:
+                _LOGGER.debug("Rate limiting curve update: calculated %.1f°C", new_target)
+                self.async_write_ha_state()
+        else:
+            self.async_write_ha_state()
 
     async def _async_update_pump_state(self) -> None:
         """Update pump state based on demand switch."""
