@@ -36,6 +36,9 @@ from .const import (
     DATA_ANTIFREEZE_ACTIVE,
     DATA_CH_TEMP,
     DATA_CORE_REGISTERS,
+    DATA_CURVE_ENABLED,
+    DATA_CURVE_TARGET,
+    DATA_OPERATION_MODE,
     DATA_STATE,
     DATA_TWI,
     DATA_TWO,
@@ -46,8 +49,6 @@ from .const import (
     DEFAULT_CURVE_TYPE,
     DOMAIN,
     MANUFACTURER,
-    DATA_CURVE_ENABLED,
-    DATA_OPERATION_MODE,
 )
 from .coordinator import HaierDataCoordinator
 from .heating_curve import calculate_target_temp, clamp_ch_temp
@@ -322,7 +323,9 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
         # Let's keep that manually but separate.
         
         if not self.hass.data[DOMAIN][self._entry.entry_id].get(DATA_CURVE_ENABLED, True):
-            self._curve_target = new_target # Just for display in attributes
+            self._curve_target = new_target
+            if self.coordinator.data is not None:
+                self.coordinator.data[DATA_CURVE_TARGET] = new_target
             self.async_write_ha_state()
             return
 
@@ -351,6 +354,8 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
                  # But we also want to ensure _curve_target is set.
                  self._curve_target = new_target # Consistent
         
+        if self.coordinator.data is not None and self._curve_target is not None:
+            self.coordinator.data[DATA_CURVE_TARGET] = self._curve_target
         self.async_write_ha_state()
 
     async def _async_update_pump_state(self) -> None:

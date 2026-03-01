@@ -27,6 +27,7 @@ from .const import (
     DATA_ACTIVE_ERROR,
     DATA_ARCH_ERRORS,
     DATA_CH_TEMP,
+    DATA_CURVE_TARGET,
     DATA_COMP_CURRENT,
     DATA_COMP_FREQ_ACTUAL,
     DATA_COMP_FREQ_SET,
@@ -74,6 +75,16 @@ class HaierSensorEntityDescription(SensorEntityDescription):
 
 
 SENSOR_DESCRIPTIONS: list[HaierSensorEntityDescription] = [
+    # --- Heating curve ---
+    HaierSensorEntityDescription(
+        key="curve_target_temp",
+        name="Heating Curve Target Temperature",
+        data_key=DATA_CURVE_TARGET,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:chart-bell-curve",
+    ),
     # --- Core sensors ---
     HaierSensorEntityDescription(
         key="state",

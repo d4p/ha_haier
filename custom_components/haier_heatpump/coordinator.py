@@ -17,6 +17,7 @@ from .const import (
     DATA_ACTIVE_ERROR,
     DATA_ANTIFREEZE_ACTIVE,
     DATA_ANTIFREEZE_HW,
+    DATA_CURVE_TARGET,
     DATA_ARCH_ERRORS,
     DATA_CH_TEMP,
     DATA_COMP_CURRENT,
@@ -169,6 +170,9 @@ class HaierDataCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Antifreeze active state (managed by __init__.py)
         if DATA_ANTIFREEZE_ACTIVE not in data:
             data[DATA_ANTIFREEZE_ACTIVE] = False
+
+        # Curve target is written by the climate entity; preserve across polls
+        data[DATA_CURVE_TARGET] = self.data.get(DATA_CURVE_TARGET) if self.data else None
 
         return data
 
