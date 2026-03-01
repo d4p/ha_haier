@@ -323,7 +323,7 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
         # Let's keep that manually but separate.
         
         if not self.hass.data[DOMAIN][self._entry.entry_id].get(DATA_CURVE_ENABLED, True):
-            self._curve_target = new_target
+            self._curve_target = None
             if self.coordinator.data is not None:
                 self.coordinator.data[DATA_CURVE_TARGET] = new_target
             self.async_write_ha_state()
