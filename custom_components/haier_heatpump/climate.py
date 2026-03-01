@@ -125,12 +125,16 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
                 self.hass, [outdoor_entity], self._handle_outdoor_temp_change
             )
 
+        # Register callback so the curve switch can notify us immediately
+        self.hass.data[DOMAIN][self._entry.entry_id]["on_curve_toggled"] = self._on_curve_toggled
+
     async def async_will_remove_from_hass(self) -> None:
         """Clean up listeners."""
         if self._unsub_demand:
             self._unsub_demand()
         if self._unsub_outdoor:
             self._unsub_outdoor()
+        self.hass.data[DOMAIN][self._entry.entry_id].pop("on_curve_toggled", None)
 
     @callback
     def _handle_demand_change(self, event: Any) -> None:
@@ -141,6 +145,15 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
     def _handle_outdoor_temp_change(self, event: Any) -> None:
         """Handle outdoor temperature change."""
         self.hass.async_create_task(self._async_update_curve_target())
+
+    async def _on_curve_toggled(self, enabled: bool) -> None:
+        """Called by the curve switch immediately after toggling."""
+        if enabled:
+            self._last_curve_change_time = 0  # bypass rate limit for immediate apply
+            await self._async_update_curve_target()
+        else:
+            self._curve_target = None
+            self.async_write_ha_state()
 
     @property
     def hvac_mode(self) -> HVACMode:

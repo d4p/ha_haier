@@ -82,12 +82,14 @@ class HaierHeatingCurveSwitch(CoordinatorEntity, SwitchEntity, RestoreEntity):
         """Turn on heating curve."""
         self.hass.data[DOMAIN][self._entry.entry_id][DATA_CURVE_ENABLED] = True
         self.async_write_ha_state()
-        # Trigger climate update so it recalculates target immediately
-        await self.coordinator.async_request_refresh()
+        callback = self.hass.data[DOMAIN][self._entry.entry_id].get("on_curve_toggled")
+        if callback:
+            await callback(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off heating curve (Manual Mode)."""
         self.hass.data[DOMAIN][self._entry.entry_id][DATA_CURVE_ENABLED] = False
         self.async_write_ha_state()
-        # Trigger climate update
-        await self.coordinator.async_request_refresh()
+        callback = self.hass.data[DOMAIN][self._entry.entry_id].get("on_curve_toggled")
+        if callback:
+            await callback(False)
