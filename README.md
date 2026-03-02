@@ -14,6 +14,7 @@ Custom Home Assistant integration for **Haier heat pumps** using the [PyHaier](h
   - **Point-based mode**: Define specific outdoor→water temperature pairs with linear interpolation
   - SVG curve preview in configuration UI
 - **Demand-based operation**: Heat pump controlled by a switch entity
+  - **Demand Auto Mode switch**: Gate whether the demand switch drives pump on/off state — disable for manual HVAC mode control while keeping demand configured
 - **Antifreeze protection**: Always-on, configurable safety system
   - Warning threshold: turns on pump
   - Critical threshold: turns on pump + sets emergency CH temperature
@@ -70,6 +71,7 @@ graph TB
         COORD --> CLIM["Climate Entity"]
         COORD --> SEL["Mode Select"]
         COORD --> NUM["DHW Number"]
+        COORD --> SW["Switches"]
         CLIM --> HC["Heating Curve Engine"]
     end
     MB <--> |"Modbus TCP"| HP["Haier Heat Pump"]
@@ -96,6 +98,10 @@ Operating mode: eco / quiet / turbo.
 
 ### Number
 DHW target temperature (30–55°C).
+
+### Switches
+- **Enable Heating Curve**: Toggle between automatic heating curve control and manual CH temperature. When disabled, the last curve temperature is restored as a manual setpoint.
+- **Demand Auto Mode**: Controls whether the configured demand switch drives pump on/off state changes. When **on** (default), demand switch changes turn the pump on/off automatically. When **off**, demand is ignored for on/off — the pump is only controlled via the climate entity's HVAC mode. Temperature writes from the heating curve are unaffected. Both switches restore their last state after a Home Assistant restart.
 
 ## Requirements
 
