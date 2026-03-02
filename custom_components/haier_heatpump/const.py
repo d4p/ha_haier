@@ -129,6 +129,7 @@ DATA_STATUS_REGISTERS = "status_registers"
 DATA_CURVE_ENABLED = "curve_enabled"
 DATA_CURVE_TARGET = "curve_target"
 DATA_OPERATION_MODE = "operation_mode"
+DATA_AUTO_MODE = "auto_mode"
 
 # --- Platforms ---
 PLATFORMS = ["sensor", "binary_sensor", "climate", "select", "number", "switch"]

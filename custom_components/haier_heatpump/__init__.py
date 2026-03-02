@@ -33,6 +33,7 @@ from .const import (
     DATA_ANTIFREEZE_ACTIVE,
     DATA_CH_TEMP,
     DATA_CORE_REGISTERS,
+    DATA_AUTO_MODE,
     DATA_CURVE_ENABLED,
     DATA_OPERATION_MODE,
     DATA_DHW_CURRENT,
@@ -84,6 +85,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "coordinator": coordinator,
         "antifreeze": antifreeze_mgr,
         DATA_CURVE_ENABLED: True,
+        DATA_AUTO_MODE: True,
         DATA_OPERATION_MODE: "HT",
     }
 

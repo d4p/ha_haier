@@ -34,6 +34,7 @@ from .const import (
     CONF_DEMAND_SWITCH,
     CONF_EXTERNAL_TEMP_SENSOR,
     DATA_ANTIFREEZE_ACTIVE,
+    DATA_AUTO_MODE,
     DATA_CH_TEMP,
     DATA_CORE_REGISTERS,
     DATA_CURVE_ENABLED,
@@ -126,8 +127,9 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
                 self.hass, [outdoor_entity], self._handle_outdoor_temp_change
             )
 
-        # Register callback so the curve switch can notify us immediately
+        # Register callbacks so switches can notify us immediately
         self.hass.data[DOMAIN][self._entry.entry_id]["on_curve_toggled"] = self._on_curve_toggled
+        self.hass.data[DOMAIN][self._entry.entry_id]["on_auto_mode_toggled"] = self._on_auto_mode_toggled
 
     async def async_will_remove_from_hass(self) -> None:
         """Clean up listeners."""
@@ -136,6 +138,7 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
         if self._unsub_outdoor:
             self._unsub_outdoor()
         self.hass.data[DOMAIN][self._entry.entry_id].pop("on_curve_toggled", None)
+        self.hass.data[DOMAIN][self._entry.entry_id].pop("on_auto_mode_toggled", None)
 
     @callback
     def _handle_demand_change(self, event: Any) -> None:
@@ -167,6 +170,13 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
                 await self._async_send_ch_temp(self._manual_temp)
             else:
                 self.async_write_ha_state()
+
+    async def _on_auto_mode_toggled(self, enabled: bool) -> None:
+        """Called when auto mode switch is toggled."""
+        if enabled:
+            # Sync pump state with demand immediately
+            await self._async_update_pump_state()
+        # When disabling: pump keeps current state, nothing to do
 
     @property
     def hvac_mode(self) -> HVACMode:
@@ -384,6 +394,11 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
 
     async def _async_update_pump_state(self) -> None:
         """Update pump state based on demand switch."""
+        # Don't act if auto mode is off
+        auto_mode = self.hass.data[DOMAIN][self._entry.entry_id].get(DATA_AUTO_MODE, True)
+        if not auto_mode:
+            return
+
         # Don't touch pump if antifreeze is active
         if (
             self.coordinator.data
