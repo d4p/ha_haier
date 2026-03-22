@@ -107,6 +107,7 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
         self._unsub_demand: Any = None
         self._unsub_outdoor: Any = None
         self._last_curve_change_time: float = 0
+        self._last_pump_toggle_time: float = 0
 
     async def async_added_to_hass(self) -> None:
         """Set up listeners when added to HA."""
@@ -406,27 +407,49 @@ class HaierClimate(CoordinatorEntity[HaierDataCoordinator], ClimateEntity):
         ):
             return
 
-        if self._is_demand_on():
-            # Turn on and apply curve target
-            core = await self._get_fresh_core()
-            if core is None:
-                return
+        _PUMP_TOGGLE_RATE_LIMIT = 1800  # 30 minutes
 
-            state = self.coordinator.data.get(DATA_STATE, "") if self.coordinator.data else ""
-            if "OFF" in str(state).upper():
+        current_state = self.coordinator.data.get(DATA_STATE, "") if self.coordinator.data else ""
+        pump_is_on = "OFF" not in str(current_state).upper()
+
+        if self._is_demand_on():
+            if not pump_is_on:
+                # Need to turn on — enforce rate limit
+                elapsed = time.monotonic() - self._last_pump_toggle_time
+                if elapsed < _PUMP_TOGGLE_RATE_LIMIT:
+                    _LOGGER.debug(
+                        "Rate limiting pump turn-on: %.0fs remaining",
+                        _PUMP_TOGGLE_RATE_LIMIT - elapsed,
+                    )
+                    return
+                core = await self._get_fresh_core()
+                if core is None:
+                    return
                 new_state = PyHaier.SetState(core, "HT")
                 if isinstance(new_state, list):
                     await self._client.async_write_core(new_state)
+                    self._last_pump_toggle_time = time.monotonic()
+            else:
+                core = None  # pump already on, no toggle needed
 
             await self._async_update_curve_target()
         else:
-            # Turn off
-            core = await self._get_fresh_core()
-            if core is None:
-                return
-            new_state = PyHaier.SetState(core, "off")
-            if isinstance(new_state, list):
-                await self._client.async_write_core(new_state)
+            if pump_is_on:
+                # Need to turn off — enforce rate limit
+                elapsed = time.monotonic() - self._last_pump_toggle_time
+                if elapsed < _PUMP_TOGGLE_RATE_LIMIT:
+                    _LOGGER.debug(
+                        "Rate limiting pump turn-off: %.0fs remaining",
+                        _PUMP_TOGGLE_RATE_LIMIT - elapsed,
+                    )
+                    return
+                core = await self._get_fresh_core()
+                if core is None:
+                    return
+                new_state = PyHaier.SetState(core, "off")
+                if isinstance(new_state, list):
+                    await self._client.async_write_core(new_state)
+                    self._last_pump_toggle_time = time.monotonic()
 
         await self.coordinator.async_request_refresh()
 
