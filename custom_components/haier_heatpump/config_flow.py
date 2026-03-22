@@ -165,10 +165,12 @@ class HaierHeatPumpConfigFlow(
                         device_class="temperature",
                     )
                 ),
-                vol.Required(
+                vol.Optional(
                     CONF_DEMAND_SWITCH
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["switch", "input_boolean"]),
+                    selector.EntitySelectorConfig(
+                        domain=["switch", "input_boolean", "binary_sensor"],
+                    ),
                 ),
                 vol.Required(
                     CONF_CURVE_TYPE, default=DEFAULT_CURVE_TYPE
@@ -385,11 +387,13 @@ class HaierOptionsFlow(config_entries.OptionsFlow):
                         device_class="temperature",
                     )
                 ),
-                vol.Required(
+                vol.Optional(
                     CONF_DEMAND_SWITCH,
                     default=current.get(CONF_DEMAND_SWITCH, ""),
                 ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain=["switch", "input_boolean"]),
+                    selector.EntitySelectorConfig(
+                        domain=["switch", "input_boolean", "binary_sensor"],
+                    ),
                 ),
                 vol.Required(
                     CONF_CURVE_TYPE,
